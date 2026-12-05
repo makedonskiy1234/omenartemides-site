@@ -236,18 +236,21 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
     if (busy || !lb.open) return;
     const t = thumbOf(at);
     if (t && !inView(t)) t.closest(".open").scrollIntoView({ block: "center" });
+    const fades = [];
     const done = () => {
       busy = false;
       lb.close();
+      fades.forEach((a) => a.cancel());
       if (t) { t.style.visibility = ""; t.closest(".open").focus({ preventScroll: true }); }
     };
     if (reduced) return done();
     busy = true;
     const tr = t ? fromThumb(t) : null;
+    // keep everything faded out until the dialog is closed: cancelling these early
+    // made the caption and the black backdrop flash back in mid-flight
     lb.querySelectorAll(".lb-cap, .lb-close, .lb-btn, .track").forEach((el) =>
-      el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" }).finished.then((a) => a.cancel()));
-    lb.animate([{ backgroundColor: getComputedStyle(lb).backgroundColor }, { backgroundColor: "transparent" }], { duration: 450, easing: "ease-in", fill: "forwards" })
-      .finished.then((a) => a.cancel());
+      fades.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" })));
+    fades.push(lb.animate([{ backgroundColor: getComputedStyle(lb).backgroundColor }, { backgroundColor: "transparent" }], { duration: 450, easing: "ease-in", fill: "forwards" }));
     const anim = tr
       ? lbImg.animate([{ transform: "none" }, { transform: tr }], { duration: 480, easing: EASE, fill: "forwards" })
       : lbImg.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.96)" }], { duration: 350, easing: "ease-in", fill: "forwards" });

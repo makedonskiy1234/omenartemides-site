@@ -202,15 +202,28 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
   };
 
   const EASE = "cubic-bezier(.22,.7,.18,1)";
-  // transform that puts the viewer image exactly over a thumbnail
+  // keyframe that puts the viewer image exactly over a thumbnail: the thumbnail shows a cropped
+  // (object-fit: cover, sometimes zoomed) window of the photo, so match the whole photo's on-screen
+  // rectangle with transform and cut it down to that window with clip-path
   const fromThumb = (t) => {
-    const r0 = (t.closest(".open") || t).getBoundingClientRect(), r1 = lbImg.getBoundingClientRect();
-    if (!r0.width || !r1.width) return null;
-    const sc = Math.sqrt((r0.width * r0.height) / (r1.width * r1.height));
-    const dx = r0.left + r0.width / 2 - (r1.left + r1.width / 2);
-    const dy = r0.top + r0.height / 2 - (r1.top + r1.height / 2);
-    return `translate(${dx}px, ${dy}px) scale(${sc})`;
+    const box = (t.closest(".open") || t).getBoundingClientRect(), R = t.getBoundingClientRect(), r1 = lbImg.getBoundingClientRect();
+    if (!box.width || !R.width || !r1.width) return null;
+    const a = (t.naturalWidth && t.naturalHeight) ? t.naturalWidth / t.naturalHeight : r1.width / r1.height;
+    const pos = getComputedStyle(t).objectPosition.split(" ").map((v) => (v.endsWith("%") ? parseFloat(v) / 100 : .5));
+    let cw = R.width, ch = R.height, cl = R.left, ct = R.top;
+    if (a > R.width / R.height) { cw = R.height * a; cl = R.left + (R.width - cw) * pos[0]; }
+    else { ch = R.width / a; ct = R.top + (R.height - ch) * (pos[1] ?? .5); }
+    const vl = Math.max(box.left, R.left), vt = Math.max(box.top, R.top);
+    const vr = Math.min(box.right, R.right), vb = Math.min(box.bottom, R.bottom);
+    const sc = cw / r1.width;
+    const dx = cl + cw / 2 - (r1.left + r1.width / 2), dy = ct + ch / 2 - (r1.top + r1.height / 2);
+    const k = (v) => `${Math.max(0, v / sc).toFixed(2)}px`;
+    return {
+      transform: `translate(${dx}px, ${dy}px) scale(${sc})`,
+      clipPath: `inset(${k(vt - ct)} ${k(cl + cw - vr)} ${k(ct + ch - vb)} ${k(vl - cl)})`,
+    };
   };
+  const FULL = { transform: "none", clipPath: "inset(0px 0px 0px 0px)" };
   const inView = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
 
   const open = (i) => {
@@ -225,7 +238,7 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, delay: 250, easing: "ease-out", fill: "backwards" }));
     if (tr) {
       if (t) t.style.visibility = "hidden";
-      lbImg.animate([{ transform: tr }, { transform: "none" }], { duration: 550, easing: EASE })
+      lbImg.animate([tr, FULL], { duration: 550, easing: EASE })
         .finished.then(() => { if (t) t.style.visibility = ""; });
     } else {
       lbImg.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 450, easing: EASE });
@@ -252,7 +265,7 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
       fades.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" })));
     fades.push(lb.animate([{ backgroundColor: getComputedStyle(lb).backgroundColor }, { backgroundColor: "transparent" }], { duration: 450, easing: "ease-in", fill: "forwards" }));
     const anim = tr
-      ? lbImg.animate([{ transform: "none" }, { transform: tr }], { duration: 480, easing: EASE, fill: "forwards" })
+      ? lbImg.animate([FULL, tr], { duration: 480, easing: EASE, fill: "forwards" })
       : lbImg.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.96)" }], { duration: 350, easing: "ease-in", fill: "forwards" });
     if (tr && t) setTimeout(() => (t.style.visibility = "hidden"), 0);
     anim.finished.then(() => { anim.cancel(); done(); });

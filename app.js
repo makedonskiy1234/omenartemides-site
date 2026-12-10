@@ -286,20 +286,21 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
     if (busy) return;
     if (reduced) { resetDrag(); return show(at + dir); }
     busy = true;
+    // a copy of the current photo leaves to the side while the next one comes in right behind it, like a strip of film
     lbImg.style.transform = "";
-    const w = Math.min(innerWidth, 900) * 0.5;
-    const out = lbImg.animate(
-      [{ transform: `translateX(${fromX}px)`, opacity: 1 }, { transform: `translateX(${fromX - dir * w}px)`, opacity: 0 }],
-      { duration: 200, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
-    lbCap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: "forwards" });
-    out.finished.then(() => {
-      show(at + dir);
-      out.cancel();
-      lbCap.getAnimations().forEach((a) => a.cancel());
-      lbCap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
-      lbImg.animate([{ transform: `translateX(${dir * w}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: EASE })
-        .finished.then(() => (busy = false), () => (busy = false));
-    });
+    const r = lbImg.getBoundingClientRect();
+    const ghost = lbImg.cloneNode();
+    Object.assign(ghost.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`,
+      height: `${r.height}px`, maxWidth: "none", maxHeight: "none", margin: "0", zIndex: "1", pointerEvents: "none" });
+    lb.appendChild(ghost);
+    const gap = innerWidth;
+    const opts = { duration: 420, easing: EASE, fill: "forwards" };
+    ghost.animate([{ transform: `translateX(${fromX}px)` }, { transform: `translateX(${fromX - dir * gap}px)` }], opts)
+      .finished.then(() => ghost.remove());
+    show(at + dir);
+    lbCap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 120, easing: "ease-out", fill: "backwards" });
+    lbImg.animate([{ transform: `translateX(${fromX + dir * gap}px)` }, { transform: "none" }], { duration: 420, easing: EASE })
+      .finished.then(() => (busy = false), () => (busy = false));
   };
 
   document.querySelectorAll(".open").forEach((b) => b.addEventListener("click", () => open(+b.dataset.p)));

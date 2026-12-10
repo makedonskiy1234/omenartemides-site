@@ -226,6 +226,7 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
   const FULL = { transform: "none", clipPath: "inset(0px 0px 0px 0px)" };
   const inView = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
 
+  const CTRL = ".lb-cap, .lb-close, .lb-btn";
   const open = (i) => {
     if (busy) return;
     show(i);
@@ -234,7 +235,7 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
     const t = thumbOf(at);
     const tr = t && inView(t) ? fromThumb(t) : null;
     lb.animate([{ backgroundColor: "transparent" }, { backgroundColor: getComputedStyle(lb).backgroundColor }], { duration: 450, easing: "ease-out" });
-    lb.querySelectorAll(".lb-cap, .lb-close, .lb-btn, .track").forEach((el) =>
+    lb.querySelectorAll(CTRL).forEach((el) =>
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 350, delay: 250, easing: "ease-out", fill: "backwards" }));
     if (tr) {
       if (t) t.style.visibility = "hidden";
@@ -245,53 +246,122 @@ document.querySelectorAll("[data-year]").forEach(el => { el.textContent = new Da
     }
   };
 
-  const close = () => {
+  const resetDrag = () => {
+    lbImg.style.transform = "";
+    lb.style.backgroundColor = "";
+    lb.querySelectorAll(CTRL).forEach((el) => (el.style.opacity = ""));
+  };
+
+  const close = (from) => {
     if (busy || !lb.open) return;
+    const start = from || FULL;
     const t = thumbOf(at);
     if (t && !inView(t)) t.closest(".open").scrollIntoView({ block: "center" });
     const fades = [];
     const done = () => {
       busy = false;
       lb.close();
+      resetDrag();
       fades.forEach((a) => a.cancel());
       if (t) { t.style.visibility = ""; t.closest(".open").focus({ preventScroll: true }); }
     };
     if (reduced) return done();
     busy = true;
+    lbImg.style.transform = "";   // measure the photo where it rests; the animation below starts from where the finger left it
     const tr = t ? fromThumb(t) : null;
     // keep everything faded out until the dialog is closed: cancelling these early
     // made the caption and the black backdrop flash back in mid-flight
-    lb.querySelectorAll(".lb-cap, .lb-close, .lb-btn, .track").forEach((el) =>
-      fades.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" })));
+    lb.querySelectorAll(CTRL).forEach((el) =>
+      fades.push(el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 200, fill: "forwards" })));
     fades.push(lb.animate([{ backgroundColor: getComputedStyle(lb).backgroundColor }, { backgroundColor: "transparent" }], { duration: 450, easing: "ease-in", fill: "forwards" }));
     const anim = tr
-      ? lbImg.animate([FULL, tr], { duration: 480, easing: EASE, fill: "forwards" })
-      : lbImg.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(.96)" }], { duration: 350, easing: "ease-in", fill: "forwards" });
+      ? lbImg.animate([start, tr], { duration: 480, easing: EASE, fill: "forwards" })
+      : lbImg.animate([{ opacity: 1, transform: start.transform }, { opacity: 0, transform: "scale(.96)" }], { duration: 350, easing: "ease-in", fill: "forwards" });
     if (tr && t) setTimeout(() => (t.style.visibility = "hidden"), 0);
     anim.finished.then(() => { anim.cancel(); done(); });
   };
 
+  // slide to the next / previous photo: the current one leaves to the side, the new one comes in from the other
+  const slide = (dir, fromX = 0) => {
+    if (busy) return;
+    if (reduced) { resetDrag(); return show(at + dir); }
+    busy = true;
+    lbImg.style.transform = "";
+    const w = Math.min(innerWidth, 900) * 0.5;
+    const out = lbImg.animate(
+      [{ transform: `translateX(${fromX}px)`, opacity: 1 }, { transform: `translateX(${fromX - dir * w}px)`, opacity: 0 }],
+      { duration: 200, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" });
+    lbCap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: "forwards" });
+    out.finished.then(() => {
+      show(at + dir);
+      out.cancel();
+      lbCap.getAnimations().forEach((a) => a.cancel());
+      lbCap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+      lbImg.animate([{ transform: `translateX(${dir * w}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 340, easing: EASE })
+        .finished.then(() => (busy = false), () => (busy = false));
+    });
+  };
+
   document.querySelectorAll(".open").forEach((b) => b.addEventListener("click", () => open(+b.dataset.p)));
-  lbImg.addEventListener("click", close);                                       // click the photo to close
-  lb.addEventListener("click", (e) => { if (e.target === lb) close(); });       // or the empty space around it
-  lb.querySelector(".lb-prev").addEventListener("click", () => show(at - 1));
-  lb.querySelector(".lb-next").addEventListener("click", () => show(at + 1));
-  lb.querySelector(".lb-close").addEventListener("click", close);
+  let dragged = false;
+  lbImg.addEventListener("click", () => { if (!dragged) close(); });                // click the photo to close
+  lb.addEventListener("click", (e) => { if (e.target === lb && !dragged) close(); }); // or the empty space around it
+  lb.querySelector(".lb-prev").addEventListener("click", () => slide(-1));
+  lb.querySelector(".lb-next").addEventListener("click", () => slide(1));
+  lb.querySelector(".lb-close").addEventListener("click", () => close());
   lbTrack.addEventListener("click", (e) => {
     const t = e.target.closest(".tick");
     if (t) show(+t.dataset.i);
   });
   lb.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   lb.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowRight") show(at + 1);
-    else if (e.key === "ArrowLeft") show(at - 1);
+    if (e.key === "ArrowRight") slide(1);
+    else if (e.key === "ArrowLeft") slide(-1);
   });
-  let x0 = null;
-  lb.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
-  lb.addEventListener("touchend", (e) => {
-    if (x0 === null) return;
-    const dx = e.changedTouches[0].clientX - x0;
-    if (Math.abs(dx) > 50) show(at + (dx < 0 ? 1 : -1));
-    x0 = null;
+
+  // touch: the photo follows the finger; sideways changes the photo, downwards closes the viewer
+  let sx = null, sy = 0, dx = 0, dy = 0, mode = null;
+  const pull = (k) => Math.min(Math.max(k, 0) / (innerHeight * 0.6), 1);   // 0..1 how far it was pulled down
+  lb.addEventListener("touchstart", (e) => {
+    dragged = false;
+    if (busy || e.touches.length > 1) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = dy = 0; mode = null;
+  }, { passive: true });
+  lb.addEventListener("touchmove", (e) => {
+    if (sx === null) return;
+    if (e.touches.length > 1) { sx = null; resetDrag(); return; }
+    dx = e.touches[0].clientX - sx; dy = e.touches[0].clientY - sy;
+    if (!mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      mode = Math.abs(dx) > Math.abs(dy) ? "x" : dy > 0 ? "y" : "none";
+      dragged = mode !== "none";
+    }
+    if (mode === "none") return;
+    e.preventDefault();
+    if (mode === "x") {
+      lbImg.style.transform = `translateX(${dx}px)`;
+    } else {
+      const k = pull(dy);
+      lbImg.style.transform = `translate(${dx * 0.5}px, ${Math.max(dy, 0)}px) scale(${1 - k * 0.3})`;
+      lb.style.backgroundColor = `color-mix(in srgb, var(--bg) ${Math.round((1 - k) * 100)}%, transparent)`;
+      lb.querySelectorAll(CTRL).forEach((el) => (el.style.opacity = String(Math.max(0, 1 - k * 3))));
+    }
+  }, { passive: false });
+  lb.addEventListener("touchend", () => {
+    if (sx === null || !mode || mode === "none") { sx = null; return; }
+    sx = null;
+    const cur = lbImg.style.transform;
+    if (mode === "x") {
+      if (Math.abs(dx) > 60) slide(dx < 0 ? 1 : -1, dx);
+      else { lbImg.style.transform = ""; lbImg.animate([{ transform: cur }, { transform: "none" }], { duration: 300, easing: EASE }); }
+    } else {
+      if (dy > 90) close({ transform: cur, clipPath: "inset(0px 0px 0px 0px)" });
+      else {
+        resetDrag();
+        lbImg.animate([{ transform: cur }, { transform: "none" }], { duration: 300, easing: EASE });
+      }
+    }
+    setTimeout(() => (dragged = false), 50);
   });
+  lb.addEventListener("touchcancel", () => { sx = null; resetDrag(); });
 })();

@@ -218,6 +218,8 @@ h1, h2 { margin: 0; font-family: var(--serif); font-weight: 400; line-height: 1;
   line-height: 1.15; text-decoration: none; border-bottom: 1px solid var(--fg); word-break: break-word;
 }
 .contact-meta { margin-top: 1.5rem; color: var(--muted); display: flex; gap: 1rem 2rem; flex-wrap: wrap; }
+.contact-meta .soc { display: inline-flex; align-items: center; gap: .55em; color: var(--fg); }
+.soc-ico { width: 1.15em; height: 1.15em; flex: none; }
 
 /* ---------- minute track: one tick per photograph (or slide), a longer one every fifth ---------- */
 .track { display: flex; align-items: flex-end; gap: 1.25rem; padding: .6rem var(--pad) calc(.75rem + env(safe-area-inset-bottom, 0px)); }
